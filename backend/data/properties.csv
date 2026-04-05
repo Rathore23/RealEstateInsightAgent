@@ -1,0 +1,26 @@
+property_id,location,asset_type,expected_yield,occupancy_rate,tenant_name,esg_score
+1,Mumbai,Office,11.2,95.0,Infosys Ltd,82.5
+2,Mumbai,Retail,8.5,88.0,Reliance Retail,74.0
+3,Mumbai,Data Center,13.4,100.0,Tata Communications,90.3
+4,Mumbai,Warehouse,9.1,91.0,DHL Express,68.5
+5,Mumbai,Hotel,7.8,78.0,Taj Hotels,61.2
+6,Pune,Office,10.5,93.0,Wipro Technologies,79.8
+7,Pune,Retail,7.2,82.0,D-Mart,65.4
+8,Pune,Warehouse,9.8,96.0,Blue Dart Logistics,71.3
+9,Pune,Data Center,14.1,100.0,Cyient Ltd,88.7
+10,Pune,Hotel,6.5,72.0,Marriott International,57.9
+11,Bangalore,Office,12.3,97.0,Google India,91.5
+12,Bangalore,Retail,8.9,85.0,Shoppers Stop,69.2
+13,Bangalore,Data Center,14.8,100.0,Amazon Web Services,93.4
+14,Bangalore,Warehouse,10.2,94.0,Flipkart,76.1
+15,Bangalore,Hotel,7.4,80.0,ITC Hotels,63.8
+16,Delhi,Office,9.7,89.0,HCL Technologies,77.6
+17,Delhi,Retail,8.1,83.0,Future Group,62.0
+18,Delhi,Warehouse,11.5,92.0,Gati Kintetsu,73.9
+19,Delhi,Hotel,6.8,75.0,Radisson Hotels,55.4
+20,Hyderabad,Office,10.9,91.0,Microsoft India,84.2
+21,Hyderabad,Data Center,13.7,99.0,NTT Ltd,87.5
+22,Hyderabad,Retail,7.6,79.0,Spencer's Retail,60.7
+23,Hyderabad,Warehouse,9.4,88.0,TVS Supply Chain,70.4
+24,Chennai,Office,10.1,90.0,Cognizant Technology,80.1
+25,Chennai,Warehouse,8.7,86.0,Chennai Logistics Hub,66.8
