@@ -1,4 +1,4 @@
-import { KeyboardEvent, useRef } from "react";
+import { KeyboardEvent, useEffect, useRef } from "react";
 
 interface Props {
   value: string;
@@ -9,6 +9,15 @@ interface Props {
 
 export default function InputBar({ value, onChange, onSend, isLoading }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Resize on every value change (typing AND programmatic clears after send) —
+  // an input-only handler would miss the latter and leave the box stuck tall.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -34,11 +43,6 @@ export default function InputBar({ value, onChange, onSend, isLoading }: Props) 
           placeholder="Ask about commercial properties..."
           className="flex-1 resize-none rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400 overflow-hidden"
           style={{ maxHeight: "120px" }}
-          onInput={(e) => {
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = `${el.scrollHeight}px`;
-          }}
         />
         <button
           onClick={onSend}
