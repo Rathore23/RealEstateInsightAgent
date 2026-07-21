@@ -18,7 +18,11 @@ async def rate_limit(request: Request) -> None:
 
     # Purge timestamps outside the current window
     timestamps = [t for t in _request_log[ip] if t > window_start]
-    _request_log[ip] = timestamps
+    if timestamps:
+        _request_log[ip] = timestamps
+    else:
+        # Drop stale IPs entirely so the dict doesn't grow unbounded over time
+        _request_log.pop(ip, None)
 
     if len(timestamps) >= RATE_LIMIT_REQUESTS:
         logger.warning("Rate limit exceeded for IP %s", ip)
