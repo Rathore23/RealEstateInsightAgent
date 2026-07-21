@@ -1,6 +1,32 @@
-# PropPie Real Estate Insight Agent
+# PropIQ — Real Estate Insight Agent
 
-A full-stack AI-powered chat application that answers natural-language questions about a commercial real estate portfolio using LangChain's SQL Agent, FastAPI, and React.
+**A full-stack GenAI application that turns natural-language questions into live SQL queries against a real database** — not a canned demo, not RAG-over-a-PDF. Ask "which properties in Mumbai have yield above 10%?" in plain English and get back a real, verifiable answer computed by a LangChain SQL agent reasoning over an actual SQLite database.
+
+[![CI](https://github.com/Rathore23/RealEstateInsightAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/Rathore23/RealEstateInsightAgent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![React](https://img.shields.io/badge/react-18-61DAFB)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688)
+![LangChain](https://img.shields.io/badge/LangChain-0.3-1C3C3C)
+
+---
+
+## Screenshots
+
+| Landing screen | A real, answered query |
+|---|---|
+| ![Welcome screen with suggested queries](docs/screenshots/01-welcome.png) | ![Assistant answering a yield query with correct data](docs/screenshots/02-query-response.png) |
+
+---
+
+## What this demonstrates
+
+This project exists to show hands-on GenAI engineering skill, not just API glue:
+
+- **Agentic tool use, not prompt-and-hope.** The LangChain SQL agent inspects the schema, writes SQL, executes it, and reasons over real results — the same pattern used in production data-assistant products.
+- **Real debugging of agent behavior, not just happy-path demos.** During development the agent intermittently failed or hedged on its own README's example queries. Root-causing it meant reading LangChain's actual source to discover a silently-dropped constructor argument (see [Engineering notes](#engineering-notes--known-limitations) below) — the kind of bug that only surfaces once you stop trusting the framework's API surface at face value.
+- **Guardrails as code, not vibes.** A cheap regex pre-filter rejects off-topic questions before they ever reach the LLM (saving cost and latency), backed by a domain-scoped system prompt and a secondary output filter.
+- **Full-stack ownership.** React/TypeScript frontend, FastAPI backend, Docker Compose deployment, automated tests, and CI — the whole path from browser to LLM to database and back.
 
 ---
 
@@ -40,49 +66,49 @@ A full-stack AI-powered chat application that answers natural-language questions
 └──────────────────────────────────────────────────────────────┘
 ```
 
----
-
-## Prerequisites
-
-- **Docker & Docker Compose** (recommended) — or:
-- Python 3.11+
-- Node.js 18+
-- An [OpenAI API key](https://platform.openai.com/api-keys)
+**Request flow:** browser → `queryApi.ts` (adds `X-API-Key`) → FastAPI dependency chain (`verify_api_key` → `rate_limit`) → a regex guardrail short-circuits off-topic questions for free → on-topic questions reach `agent.py`'s LangChain `AgentExecutor`, which lists tables, inspects schema, writes and double-checks SQL, executes it, and synthesizes a natural-language answer → response flows back as Markdown, rendered in the chat UI.
 
 ---
 
-## Setup
+## Tech stack
 
-### 1. Clone and configure
+| Layer | Technology | Why |
+|---|---|---|
+| LLM orchestration | **LangChain** (`create_sql_agent`) | Lets the model autonomously inspect schema and write SQL, instead of hand-rolled query templates — handles arbitrary phrasings of filters/aggregations |
+| LLM | **OpenAI `gpt-4o-mini`** | Cheap and fast enough for SQL generation + short summarization |
+| Backend | **FastAPI** | Async-native, automatic request validation via Pydantic, clean dependency injection for auth/rate-limiting |
+| Database | **SQLite** | Zero-ops embedded DB, appropriate for a fixed, small reference dataset |
+| Frontend | **React 18 + TypeScript + Vite** | Fast dev loop, typed components, no framework overhead for a single-page chat UI |
+| Styling | **Tailwind CSS** | Utility-first, no separate stylesheet per component |
+| Deployment | **Docker Compose** | One-command reproducible run for reviewers; build-time secret injection for the frontend bundle |
+| Testing | **pytest** (backend) | Fast, dependency-light; runs fully offline with no real API keys required (see [Testing](#testing)) |
+| CI | **GitHub Actions** | Runs the full test suite, lint, and a production build on every push |
+
+---
+
+## Quickstart (Docker)
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Rathore23/RealEstateInsightAgent.git
 cd RealEstateInsightAgent
-
 cp .env.example .env
-# Edit .env — fill in OPENAI_API_KEY and API_KEY
-```
+# edit .env: set OPENAI_API_KEY, API_KEY, VITE_API_KEY (same value as API_KEY)
 
-### 2a. Run with Docker (recommended)
-
-Create and edit **`.env`** in the project root first (`cp .env.example .env`). You need at least `OPENAI_API_KEY`, `API_KEY`, and **`VITE_API_KEY`** matching `API_KEY`. The frontend image **bakes** `VITE_API_URL` and `VITE_API_KEY` in at build time, so those values must be set **before** `docker compose up --build`.
-
-```bash
 docker compose up --build
 ```
 
 - Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
+- Backend: http://localhost:8000
 - Health check: http://localhost:8000/health
 
-### 2b. Run without Docker
+## Local development (without Docker)
 
 **Backend:**
 
 ```bash
 cd backend
-python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m venv venv
+source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 python ingest.py               # load CSV → SQLite
 uvicorn main:app --reload --port 8000
@@ -103,58 +129,62 @@ Visit http://localhost:5173
 
 ---
 
-## Example Queries
+## Testing
 
-| Question | Expected behaviour |
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest tests/ -v
+```
+
+24 tests cover authentication, rate limiting (including the sliding-window purge logic), the off-topic guardrail regex (parametrized against every example query this README advertises, plus regression cases for a previously-broken filter), and the `/api/query` HTTP contract — all running **fully offline** against a seeded in-memory-style test database, with the real LLM call mocked out. No OpenAI credits are spent running the suite, and no secrets are required in CI.
+
+Frontend:
+
+```bash
+cd frontend
+npm run lint    # ESLint, zero warnings tolerated
+npm run build   # tsc type-check + production build
+```
+
+Both the backend test suite and the frontend lint/build run automatically on every push via [GitHub Actions](.github/workflows/ci.yml).
+
+---
+
+## Example queries
+
+| Question | What happens |
 |---|---|
-| Which properties in Mumbai have a yield higher than 10%? | Lists matching Mumbai properties |
-| What is the average ESG score of data centers? | Calculates average across Data Center assets |
-| List all properties with occupancy rate above 90% | Returns filtered list |
-| Which tenant has the highest ESG score? | Returns top tenant |
-| What is the weather today? | Declined — off-topic |
+| Which properties in Mumbai have a yield higher than 10%? | Agent queries and lists matching Mumbai properties |
+| What is the average ESG score of data centers? | Agent computes an aggregate across Data Center assets |
+| List all properties with occupancy rate above 90% | Filtered list, ranked |
+| Which tenant has the highest ESG score? | Agent finds the top single row |
+| What is the weather today? | Declined by the guardrail — off-topic, never reaches the LLM |
 | Tell me a joke | Declined — off-topic |
 
 ---
 
-## API Documentation
+## API reference
 
 ### `GET /health`
-
-Returns backend health status.
 
 ```json
 { "status": "ok", "db_connected": true, "model": "gpt-4o-mini" }
 ```
 
----
-
 ### `POST /api/query`
 
-Ask a natural-language question about the property dataset.
+**Headers:** `X-API-Key` (required), `Content-Type: application/json`
 
-**Headers:**
-
-| Header | Required | Description |
-|---|---|---|
-| `X-API-Key` | Yes | Must match `API_KEY` env var |
-| `Content-Type` | Yes | `application/json` |
-
-**Request body:**
-
+**Request:**
 ```json
 { "question": "Which properties in Bangalore have an ESG score above 85?" }
 ```
 
-**Success response (200):**
-
+**Response (200):**
 ```json
-{
-  "answer": "The properties in Bangalore with an ESG score above 85 are...",
-  "query_time_ms": 1423.5
-}
+{ "answer": "The properties in Bangalore with an ESG score above 85 are...", "query_time_ms": 1423.5 }
 ```
-
-**Error responses:**
 
 | Status | Body | Reason |
 |---|---|---|
@@ -164,12 +194,12 @@ Ask a natural-language question about the property dataset.
 
 ---
 
-## Environment Variables
+## Environment variables
 
 | Variable | Description | Default |
 |---|---|---|
-| `OPENAI_API_KEY` | OpenAI API key | — (required) |
-| `API_KEY` | Backend auth key | — (required) |
+| `OPENAI_API_KEY` | OpenAI API key | — (required, fails fast at startup if missing) |
+| `API_KEY` | Backend auth key | — (required, fails fast at startup if missing) |
 | `MODEL_NAME` | OpenAI model to use | `gpt-4o-mini` |
 | `DB_PATH` | SQLite file path | `./properties.db` |
 | `CSV_PATH` | Dataset CSV path | `./data/properties.csv` |
@@ -192,50 +222,53 @@ Ask a natural-language question about the property dataset.
 
 ---
 
-## Project Structure
+## Engineering notes / known limitations
+
+Written deliberately, rather than glossed over — naming trade-offs is part of the engineering, not a confession.
+
+- **A real reliability bug, found and fixed.** The SQL agent's constructor was called with a `system_message` keyword argument — which doesn't exist on `create_sql_agent`'s actual signature. Because the function accepts `**kwargs`, the typo was silently swallowed by Pydantic's default `extra="ignore"` behavior instead of raising, so the agent had been running on LangChain's generic default prompt the entire time — including its built-in instruction to hedge with "I don't know" whenever unsure. That's why identical queries would sometimes succeed and sometimes fail. The fix: use the library's actual `prefix=` parameter with a rewritten prompt that keeps the default's safe operational rules (query double-checking, no DML statements, row limits) while adding real domain grounding and removing the hedge instruction — plus modernizing `agent_type` to `"tool-calling"` and raising `max_iterations` as cheap complementary hardening. Verified with 6/6 consistent correct answers post-fix, across bare-metal, HTTP, and the full Docker stack.
+- **The API key is a shared secret, not real per-user auth.** `VITE_API_KEY` is baked into the frontend bundle at build time, so it's visible to anyone who opens dev tools — it deters casual abuse and shapes request handling, but it is not an authentication boundary. OpenAI credentials never reach the browser; the app's own `API_KEY` is a different, weaker guarantee than that.
+- **Rate limiting is in-memory and per-process.** Fine for a single-instance demo; would need a shared store (e.g. Redis) to hold under multiple workers or horizontal scaling.
+- **SQLite is a deliberate choice, not an oversight**, given a fixed, tiny reference dataset. It would be the first thing to change if this dataset grew or needed concurrent writers.
+- **This project is a portfolio/demo artifact**, not a hardened production deployment — it's built to show the underlying engineering (agent design, guardrails, debugging, testing, CI) clearly, not to survive adversarial internet traffic.
+
+---
+
+## Project structure
 
 ```
 RealEstateInsightAgent/
 ├── backend/
-│   ├── main.py           # FastAPI app & routes
-│   ├── agent.py          # LangChain SQL agent + guardrails
-│   ├── ingest.py         # CSV → SQLite loader
-│   ├── auth.py           # API key middleware
-│   ├── rate_limiter.py   # Per-IP rate limiting
-│   ├── config.py         # Environment variable loading
-│   ├── requirements.txt
+│   ├── main.py               # FastAPI app & routes
+│   ├── agent.py               # LangChain SQL agent + guardrails
+│   ├── ingest.py               # CSV → SQLite loader
+│   ├── auth.py                 # API key dependency
+│   ├── rate_limiter.py          # Per-IP sliding-window rate limiting
+│   ├── config.py                 # Environment variable loading + fail-fast validation
+│   ├── tests/                     # pytest suite (auth, rate limiter, guardrail, API)
+│   ├── conftest.py                 # Test fixtures: seeded test DB, dummy env vars
+│   ├── requirements.txt              # Production dependencies
+│   ├── requirements-dev.txt           # + pytest, for local/CI testing only
 │   ├── Dockerfile
-│   └── data/
-│       └── properties.csv
+│   └── data/properties.csv
 ├── frontend/
 │   ├── src/
-│   │   ├── vite-env.d.ts   # Vite client types (import.meta.env)
 │   │   ├── App.tsx
-│   │   ├── main.tsx
-│   │   ├── index.css
-│   │   ├── api/
-│   │   │   └── queryApi.ts
-│   │   ├── components/
-│   │   │   ├── ChatWindow.tsx
-│   │   │   ├── InputBar.tsx
-│   │   │   └── MessageBubble.tsx
-│   │   └── types/
-│   │       └── index.ts
-│   ├── nginx.conf
+│   │   ├── api/queryApi.ts
+│   │   ├── components/ (ChatWindow, InputBar, MessageBubble)
+│   │   └── types/index.ts
+│   ├── .eslintrc.cjs
 │   ├── Dockerfile
-│   ├── package.json
-│   ├── package-lock.json
-│   └── vite.config.ts
+│   └── nginx.conf
+├── .github/workflows/ci.yml    # Backend tests + frontend lint/build, on every push
+├── docs/screenshots/
 ├── docker-compose.yml
 ├── .env.example
-├── .gitignore
 └── README.md
 ```
 
 ---
 
-## Assumptions & decisions
+## License
 
-- **SQL over pure RAG:** Questions are answered with a **LangChain SQL agent** on SQLite so numeric aggregations and filters stay faithful to the dataset, with prompt-level guardrails for off-topic or injection-style queries.
-- **API key:** A single shared secret (`API_KEY` / `VITE_API_KEY`) protects the HTTP API; OpenAI credentials never reach the browser.
-- **Docker frontend env:** Vite embeds `VITE_*` variables at **image build** time; the compose file passes them from the root `.env` so reviewers who clone the repo only need a configured `.env` and `docker compose up --build`.
+MIT — see [LICENSE](LICENSE).

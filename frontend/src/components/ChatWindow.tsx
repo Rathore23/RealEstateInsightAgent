@@ -7,13 +7,13 @@ import MessageBubble from "./MessageBubble";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "proppie_chat_history";
+const STORAGE_KEY = "propiq_chat_history";
 
 const WELCOME_MESSAGE: Message = {
   id: "welcome",
   role: "assistant",
   content:
-    "Hi! I'm your PropPie Real Estate Agent. Ask me anything about our commercial property portfolio — yields, ESG scores, occupancy rates, and more.",
+    "Hi! I'm your PropIQ Real Estate Agent. Ask me anything about our commercial property portfolio — yields, ESG scores, occupancy rates, and more.",
   timestamp: new Date(),
 };
 

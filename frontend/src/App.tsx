@@ -28,7 +28,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-lg font-semibold text-gray-900 leading-tight">
-              PropPie Real Estate Agent
+              PropIQ Real Estate Agent
             </h1>
             <p className="text-xs text-gray-500">
               Commercial property insights powered by AI
