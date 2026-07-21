@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import sqlite3
 import time
@@ -7,6 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from agent import answer_question, get_agent
 from auth import verify_api_key
 from config import ALLOWED_ORIGINS, DB_PATH, LOG_LEVEL, MODEL_NAME
 from rate_limiter import rate_limit
@@ -26,8 +28,6 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from agent import get_agent  # noqa: F401 — import triggers build
-
     logger.info("Warming up LangChain SQL agent…")
     get_agent()
     logger.info("Agent ready.")
@@ -63,16 +63,19 @@ class QueryResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
-@app.get("/health")
-async def health():
-    db_ok = False
+def _check_db() -> bool:
     try:
         conn = sqlite3.connect(DB_PATH)
         conn.execute("SELECT 1 FROM properties LIMIT 1")
         conn.close()
-        db_ok = True
+        return True
     except Exception:
-        pass
+        return False
+
+
+@app.get("/health")
+async def health():
+    db_ok = await asyncio.to_thread(_check_db)
     return {"status": "ok", "db_connected": db_ok, "model": MODEL_NAME}
 
 
@@ -82,8 +85,6 @@ async def health():
     dependencies=[Depends(verify_api_key), Depends(rate_limit)],
 )
 async def query_endpoint(body: QueryRequest, request: Request):
-    from agent import answer_question
-
     if not body.question or not body.question.strip():
         raise HTTPException(status_code=400, detail={"error": "Question must not be empty."})
 
@@ -91,7 +92,7 @@ async def query_endpoint(body: QueryRequest, request: Request):
     logger.info("Query from %s: %r", ip, body.question)
 
     t0 = time.perf_counter()
-    answer = answer_question(body.question)
+    answer = await asyncio.to_thread(answer_question, body.question)
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
     logger.info("Response in %.1f ms: %r", elapsed_ms, answer[:120])
